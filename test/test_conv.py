@@ -90,6 +90,29 @@ class ConvTest(base_test_util.TestCase):
     res2_torch = env.j2t_copy(res2)
     self.assertTrue(torch.allclose(res, res2_torch, atol=1e-4, rtol=1e-4))
 
+  def test_conv_inference_mode(self):
+    cases = [
+      (nn.Conv1d(2, 3, 3), (1, 2, 5)),
+      (nn.Conv2d(2, 3, 3), (1, 2, 5, 5)),
+      (nn.Conv2d(2, 3, 2, padding="same"), (1, 2, 5, 5)),
+      (nn.Conv3d(2, 3, 3), (1, 2, 5, 5, 5)),
+      (nn.ConvTranspose1d(2, 3, 3), (1, 2, 5)),
+      (nn.ConvTranspose2d(2, 3, 3), (1, 2, 5, 5)),
+      (nn.ConvTranspose3d(2, 3, 3), (1, 2, 5, 5, 5)),
+    ]
+    env = torchax.default_env()
+    for conv, shape in cases:
+      with self.subTest(conv=conv):
+        x = torch.randn(shape)
+        expected = conv(x)
+        with env:
+          conv = conv.to("jax")
+          x = x.to("jax")
+          with torch.inference_mode():
+            actual = conv(x)
+          actual = actual.to("cpu")
+        torch.testing.assert_close(actual, expected, atol=1e-5, rtol=1e-5)
+
 
 if __name__ == "__main__":
   base_test_util.main()

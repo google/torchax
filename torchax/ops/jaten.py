@@ -1117,29 +1117,6 @@ def _aten_bucketize(input, boundaries, *, out_int32=False, right=False, out=None
   return jnp.digitize(input, boundaries, right=not right).astype(return_type)
 
 
-@op(torch.ops.aten.conv2d)
-def _aten_conv2d(
-  input,
-  weight,
-  bias,
-  stride,
-  padding,
-  dilation,
-  groups,
-):
-  return _aten_convolution(
-    input,
-    weight,
-    bias,
-    stride,
-    padding,
-    dilation,
-    transposed=False,
-    output_padding=1,
-    groups=groups,
-  )
-
-
 @op(torch.ops.aten.convolution)
 def _aten_convolution(
   input,

@@ -300,6 +300,13 @@ class XLADispatchMode(torch_dispatch.TorchDispatchMode):
       return self.env.dispatch(func, types, args, kwargs)
 
 
+def _returns_view(func):
+  schema = getattr(func, "_schema", None)
+  return schema is not None and any(
+    r.alias_info is not None and not r.alias_info.is_write for r in schema.returns
+  )
+
+
 def _name_of_func(func):
   if hasattr(func, "name"):
     return func.name()
@@ -502,6 +509,23 @@ class Environment(contextlib.ContextDecorator):
       # fallback to decompose
       op = _get_from_dict(self._decomps, func)
 
+    if (
+      op is None
+      and isinstance(func, torch._ops.OpOverload)
+      and func.has_kernel_for_dispatch_key(
+        torch._C.DispatchKey.CompositeImplicitAutograd
+      )
+    ):
+      # Autograd normally decomposes these, but torch.inference_mode skips it.
+      op = ops_registry.Operator(
+        func,
+        func.decompose,
+        is_jax_function=False,
+        is_user_defined=False,
+        needs_env=False,
+        is_view_op=False,
+      )
+
     if op is None:
       raise OperatorNotFound(
         f"Operator with name {_name_of_func(func)} has no lowering"
@@ -587,6 +611,16 @@ class Environment(contextlib.ContextDecorator):
 
   def dispatch(self, func, types, args, kwargs):
     kwargs = kwargs or {}
+    if (
+      torch.is_inference_mode_enabled()
+      and _returns_view(func)
+      and args
+      and not args[0].is_inference()
+    ):
+      # A view of a normal tensor is not an inference tensor, so PyTorch
+      # requires the output to be created outside inference mode.
+      with torch.inference_mode(False), torch.no_grad():
+        return self.dispatch(func, types, args, kwargs)
     if func in TENSOR_CONSTRUCTORS:
       return self._handle_tensor_constructor(func, args, kwargs)
     if func in (
@@ -595,6 +629,9 @@ class Environment(contextlib.ContextDecorator):
       torch.ops.aten._to_copy,
       torch.ops.aten._to_copy.default,
     ):
+      return self._torch_Tensor_to(args, kwargs)
+    # Under torch.inference_mode, .cpu() arrives as aten.to.
+    if func == torch.ops.aten.to.dtype_layout and isinstance(args[0], (Tensor, View)):
       return self._torch_Tensor_to(args, kwargs)
 
     # If the func doesn't act on Tensor, and is not a tensor constructor,

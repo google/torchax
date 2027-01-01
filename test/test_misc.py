@@ -94,6 +94,38 @@ class MiscTest(unittest.TestCase):
         a = torch.zeros(size=(4,), device="jax")
         self.assertEqual(a.shape[0], 4)
 
+  def test_views_in_inference_mode(self):
+    ops = [
+      lambda t: t.view(3, 2),
+      lambda t: t.reshape(6),
+      lambda t: t.unsqueeze(0),
+      lambda t: t.expand(2, 2, 3),
+      lambda t: t.chunk(2)[1],
+      lambda t: t.view(3, 2).t(),
+    ]
+    x = torch.arange(6.0).view(2, 3)
+    env = torchax.default_env()
+    for i, op in enumerate(ops):
+      with self.subTest(i=i):
+        expected = op(x)
+        with env:
+          x_jax = x.to("jax")
+          with torch.inference_mode():
+            actual = op(x_jax)
+          # As on CPU, a view of a normal tensor is a normal tensor.
+          self.assertFalse(actual.is_inference())
+          actual = actual.to("cpu")
+        torch.testing.assert_close(actual, expected)
+
+  def test_cpu_in_inference_mode(self):
+    env = torchax.default_env()
+    with env:
+      x = torch.ones(3).to("jax")
+      with torch.inference_mode():
+        y = x + 1
+        self.assertEqual(y.cpu().device.type, "cpu")
+      self.assertEqual(y.cpu().device.type, "cpu")
+
 
 if __name__ == "__main__":
   unittest.main()
