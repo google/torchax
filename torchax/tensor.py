@@ -502,6 +502,23 @@ class Environment(contextlib.ContextDecorator):
       # fallback to decompose
       op = _get_from_dict(self._decomps, func)
 
+    if (
+      op is None
+      and isinstance(func, torch._ops.OpOverload)
+      and func.has_kernel_for_dispatch_key(
+        torch._C.DispatchKey.CompositeImplicitAutograd
+      )
+    ):
+      # Autograd normally decomposes these, but torch.inference_mode skips it.
+      op = ops_registry.Operator(
+        func,
+        func.decompose,
+        is_jax_function=False,
+        is_user_defined=False,
+        needs_env=False,
+        is_view_op=False,
+      )
+
     if op is None:
       raise OperatorNotFound(
         f"Operator with name {_name_of_func(func)} has no lowering"
