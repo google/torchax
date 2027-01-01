@@ -66,8 +66,14 @@ def execute_policy(policy, args, kwargs, target_lower_fp):
         is_float, lambda a: a.to(torch.float32), (args, kwargs)
       )
     case CastPolicy.PROMOTE:
-      dtypes = {a.dtype for a in args}
-      widest = max((dtype.itemsize, dtype) for dtype in dtypes)[1]
+      # Tensors can be nested (e.g. the list passed to cat/stack).
+      dtypes = {a.dtype for a in pytree.tree_leaves((args, kwargs)) if is_float(a)}
+      if not dtypes:
+        return args, kwargs
+      widest = max(dtypes, key=lambda d: d.itemsize)
+      if sum(d.itemsize == widest.itemsize for d in dtypes) > 1:
+        # e.g. float16 with bfloat16, which torch.promote_types makes float32.
+        widest = torch.float32
       return pytree.tree_map_only(is_float, lambda a: a.to(widest), (args, kwargs))
     case _:
       raise AssertionError(f"Policy {policy} not implemented yet.")
@@ -101,6 +107,8 @@ autocast_policy = {
   torch.ops.aten.addbmm.default: CastPolicy.LOWER_PRECISION_FP,
   torch.ops.aten.linear.default: CastPolicy.LOWER_PRECISION_FP,
   torch.ops.aten._convolution.deprecated: CastPolicy.LOWER_PRECISION_FP,
+  # F.conv*d / nn.Conv*d decompose to this op before reaching torchax.
+  torch.ops.aten.convolution.default: CastPolicy.LOWER_PRECISION_FP,
   torch.ops.aten.matmul.default: CastPolicy.LOWER_PRECISION_FP,
   torch.ops.aten.conv_tbc.default: CastPolicy.LOWER_PRECISION_FP,
   torch.ops.aten.mkldnn_rnn_layer.default: CastPolicy.LOWER_PRECISION_FP,
