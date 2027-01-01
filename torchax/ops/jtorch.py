@@ -305,6 +305,9 @@ def _eye(n: int, m: int | None = None, *, dtype=None, **kwargs):
   return jnp.eye(n, m, dtype=dtype)
 
 
+register_function(torch.hann_window)(jaten._hann_window)
+
+
 @register_function(torch.full)
 @op_base.convert_dtype(use_default_dtype=False)
 def _full(size: Sequence[int], fill_value, *, dtype=None, **kwargs):

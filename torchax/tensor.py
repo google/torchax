@@ -319,6 +319,7 @@ TENSOR_CONSTRUCTORS = {
   torch.rand,
   torch.randint,
   torch.full,
+  torch.hann_window,
   torch.as_tensor,
   torch.linspace,
   torch.logspace,

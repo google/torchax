@@ -39,6 +39,19 @@ class MiscTest(unittest.TestCase):
       jnp.allclose(res, jnp.sin(jnp.array([1, 2, 3])) + jnp.cos(jnp.array([3, 4, 5])))
     )
 
+  def test_hann_window(self):
+    env = torchax.default_env()
+    for args in [(0,), (1,), (2,), (8,), (8, False), (9, True)]:
+      with self.subTest(args=args):
+        expected = torch.hann_window(*args)
+        with env:
+          actual = torch.hann_window(*args, device="jax")
+          self.assertEqual(actual.device.type, "jax")
+          actual = actual.to("cpu")
+        torch.testing.assert_close(actual, expected)
+    with env:
+      self.assertEqual(torch.hann_window(8).device.type, "cpu")
+
   def test_to_device(self):
     env = torchax.default_env()
     with env:
