@@ -630,6 +630,9 @@ class Environment(contextlib.ContextDecorator):
       torch.ops.aten._to_copy.default,
     ):
       return self._torch_Tensor_to(args, kwargs)
+    # Under torch.inference_mode, .cpu() arrives as aten.to.
+    if func == torch.ops.aten.to.dtype_layout and isinstance(args[0], (Tensor, View)):
+      return self._torch_Tensor_to(args, kwargs)
 
     # If the func doesn't act on Tensor, and is not a tensor constructor,
     # We should skip and let torch handle it.

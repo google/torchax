@@ -117,6 +117,15 @@ class MiscTest(unittest.TestCase):
           actual = actual.to("cpu")
         torch.testing.assert_close(actual, expected)
 
+  def test_cpu_in_inference_mode(self):
+    env = torchax.default_env()
+    with env:
+      x = torch.ones(3).to("jax")
+      with torch.inference_mode():
+        y = x + 1
+        self.assertEqual(y.cpu().device.type, "cpu")
+      self.assertEqual(y.cpu().device.type, "cpu")
+
 
 if __name__ == "__main__":
   unittest.main()
