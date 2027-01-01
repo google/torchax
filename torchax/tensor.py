@@ -300,6 +300,13 @@ class XLADispatchMode(torch_dispatch.TorchDispatchMode):
       return self.env.dispatch(func, types, args, kwargs)
 
 
+def _returns_view(func):
+  schema = getattr(func, "_schema", None)
+  return schema is not None and any(
+    r.alias_info is not None and not r.alias_info.is_write for r in schema.returns
+  )
+
+
 def _name_of_func(func):
   if hasattr(func, "name"):
     return func.name()
@@ -604,6 +611,16 @@ class Environment(contextlib.ContextDecorator):
 
   def dispatch(self, func, types, args, kwargs):
     kwargs = kwargs or {}
+    if (
+      torch.is_inference_mode_enabled()
+      and _returns_view(func)
+      and args
+      and not args[0].is_inference()
+    ):
+      # A view of a normal tensor is not an inference tensor, so PyTorch
+      # requires the output to be created outside inference mode.
+      with torch.inference_mode(False), torch.no_grad():
+        return self.dispatch(func, types, args, kwargs)
     if func in TENSOR_CONSTRUCTORS:
       return self._handle_tensor_constructor(func, args, kwargs)
     if func in (
