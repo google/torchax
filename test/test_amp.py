@@ -48,6 +48,39 @@ class AutocastTest(unittest.TestCase):
 
       self.assertTrue(torch.allclose(c.cpu(), c_cpu))
 
+  def test_auto_cast_promote(self):
+    with self.env:
+      a = torch.randn(2, 2, device="jax", dtype=torch.float16)
+      b = torch.randn(2, 2, device="jax")
+      c = torch.randn(2, 2, device="jax", dtype=torch.bfloat16)
+      index = torch.tensor([0], device="jax")
+      with torchax.amp.autocast("jax", dtype=torch.float16, env=self.env):
+        self.assertEqual(torch.cat([a, b]).dtype, torch.float32)
+        self.assertEqual(torch.stack([a, b]).dtype, torch.float32)
+        self.assertEqual(a.index_copy(0, index, b[:1]).dtype, torch.float32)
+        self.assertEqual(torch.cat([a, c]).dtype, torch.float32)
+
+      with torch.autocast("cpu", dtype=torch.float16):
+        self.assertEqual(torch.cat([a.cpu(), b.cpu()]).dtype, torch.float32)
+
+  def test_auto_cast_conv(self):
+    with self.env:
+      conv = torch.nn.Conv2d(3, 4, 3).to("jax")
+      x = torch.randn(1, 3, 8, 8, device="jax")
+      with torchax.amp.autocast("jax", dtype=torch.bfloat16, env=self.env):
+        y = conv(x)
+        with torch.no_grad():
+          y_no_grad = conv(x)
+
+      self.assertEqual(y.dtype, torch.bfloat16)
+      self.assertEqual(y_no_grad.dtype, torch.bfloat16)
+
+      with torch.autocast("cpu", dtype=torch.bfloat16):
+        y_cpu = conv.cpu()(x.cpu())
+
+      self.assertEqual(y_cpu.dtype, torch.bfloat16)
+      torch.testing.assert_close(y.cpu(), y_cpu, atol=1e-2, rtol=1e-2)
+
 
 if __name__ == "__main__":
   unittest.main()
