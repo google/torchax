@@ -747,6 +747,16 @@ def _full(size: Sequence[int], fill_value, *, dtype=None, **kwargs):
   return jnp.full(size, fill_value, dtype=dtype)
 
 
+@op(torch.ops.aten.hann_window.default, torch.ops.aten.hann_window.periodic)
+@op_base.convert_dtype()
+def _hann_window(window_length, periodic=True, *, dtype=None, **kwargs):
+  if window_length <= 1:
+    return jnp.ones(window_length, dtype)
+  n = window_length if periodic else window_length - 1
+  phase = jnp.arange(window_length, dtype=dtype) * (2 * math.pi / n)
+  return 0.5 - 0.5 * jnp.cos(phase)
+
+
 @op(torch.ops.aten.empty_permuted)
 @op_base.convert_dtype()
 def _aten_empty_permuted(sizes, physical_layout, dtype=None, **kwargs):
